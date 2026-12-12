@@ -81,17 +81,3 @@ python quest.py --dir evidence/control verify
 
 Документация разработчика: [пользовательские свойства Renga](https://help.rengabim.com/api/how-to-properties.html), [COM API для Python](https://help.rengabim.com/api/how-to-dt-language.html).
 
-## Материалы для защиты
-
-[Сценарий защиты за 3–4 минуты](DEMO.md)
-
-В `evidence/start-after/` лежат исправленная модель и результат её повторного аудита. В корне хранится отчёт до исправления. Файл `evidence/start-baseline.json` содержит исходные ID и два поля безопасности для всех 14 объектов.
-
-~~~powershell
-python validate_model.py compare .\security_audit_model.rnp evidence/start-baseline.json
-python validate_model.py compare evidence/start-after/security_audit_fixed.rnp evidence/start-baseline.json
-~~~
-
-Первая команда должна завершиться с кодом 0. Вторая показывает два изменения и возвращает 1. При добавлении объекта валидатор выводит его ID с отсутствующим исходным значением. Удаление объекта также считается расхождением.
-
-Для отката распакуйте исходную модель из Khakaton.zip в отдельную папку, затем запустите первую команду с путём к распакованному файлу. Для нового показа исправления укажите новое имя выходной копии. Логи сравнения исходника и исправленной копии лежат в logs/baseline.log и logs/baseline-fixed.log.
