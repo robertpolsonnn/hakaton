@@ -1,0 +1,9 @@
+__pycache__/
+.venv/
+bin/
+obj/
+.vs/
+*.rnp
+*.rnp~
+*.bak
+!/evidence/start-after/security_audit_fixed.rnp

@@ -1,0 +1,8 @@
+Renga 9.4.34553.0 | security_audit_model.rnp
+Неоднозначное имя или неверный тип: Security_Level
+Renga 9.4.34553.0 | security_audit_model.rnp
+ID=100016 | Стена: 200,00 мм | Encryption_Status='None'
+ID=100017 | Стена: 200,00 мм | Encryption_Status='None'
+ID=100019 | Стена: 200,00 мм | Encryption_Status='AES-256'
+ID=100021 | Стена: 200,00 мм | Encryption_Status='AES-256'
+Объектов=14 Top_Secret=4 уязвимых=2

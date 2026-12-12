@@ -1,0 +1,9 @@
+tamper verify [SECURITY ALERT] Отчет был скомпрометирован! | exit=1, копия без изменений
+tamper fix [SECURITY ALERT] Отчет был скомпрометирован! | exit=1, копия без изменений
+schema fix Ожидался массив top_secret | exit=1, копия без изменений
+missing-id fix SHA-256 и схема проверены
+Renga 9.4.34553.0 | security_audit_fixed.rnp
+ID=2000000000 отсутствует или потерял Top_Secret | exit=1, копия без изменений
+not-secret fix SHA-256 и схема проверены
+Renga 9.4.34553.0 | security_audit_fixed.rnp
+ID=100023 отсутствует или потерял Top_Secret | exit=1, копия без изменений

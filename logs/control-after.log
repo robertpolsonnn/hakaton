@@ -1,0 +1,6 @@
+Renga 9.4.34553.0 | repaired.rnp
+ID=100045 | -0,600 - 1-й этаж | Encryption_Status='AES-256'
+ID=100046 | Ось - А | Encryption_Status='AES-256'
+ID=100047 | Ось - Е | Encryption_Status='AES-256'
+ID=100048 | Ось - Ж | Encryption_Status='AES-128'
+Объектов=226 Top_Secret=4 уязвимых=0

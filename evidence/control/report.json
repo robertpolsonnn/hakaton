@@ -1,0 +1,1 @@
+{"top_secret":[{"id":100045,"name":"-0,600 - 1-й этаж"},{"id":100046,"name":"Ось - А"},{"id":100047,"name":"Ось - Е"},{"id":100048,"name":"Ось - Ж"}],"vulnerable_objects":[{"id":100045,"issue":"Missing Encryption","name":"-0,600 - 1-й этаж"},{"id":100046,"issue":"Missing Encryption","name":"Ось - А"}]}
