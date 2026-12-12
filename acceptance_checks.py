@@ -159,6 +159,13 @@ def positive_cycle(folder, source, copy):
     check(initial == q.verified(ROOT), "Стартовый аудит расходится с зачётным")
     check(len(initial["top_secret"]) == 4 and len(initial["vulnerable_objects"]) == 2,
           "Нет ожидаемых 4/2 на стартовой модели")
+    existing = folder / "already-there.rnp"
+    shutil.copyfile(source, existing)
+    existing_hash = sha(existing)
+    cli(before, "fix", source, existing, exit_code=1, contains="Выходная модель уже существует")
+    check(sha(existing) == existing_hash and sha(source) == initial_hash,
+          "Отказ изменил существующий файл или исходник")
+    LOG.info("PASS: существующий выходной файл с неисправленными объектами не перезаписан")
     cli(before, "fix", source, copy, exit_code=0)
     fixed_hash = sha(copy)
     cli(before, "fix", source, copy, exit_code=0, contains="Изменений=0")

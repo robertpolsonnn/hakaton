@@ -162,7 +162,7 @@ def scan(project):
             (("top_secret", top), ("vulnerable_objects", vulnerable))}
 
 
-def repair(project, report):
+def repair(project, report, *, allow_changes=True):
     if project is None:
         raise ValueError("Проект Renga не открыт")
     manager = project.PropertyManager
@@ -183,6 +183,8 @@ def repair(project, report):
     if not changes:
         log.info("Изменений=0")
         return []
+    if not allow_changes:
+        raise ValueError("Выходная модель уже существует и требует правок. Укажите новый путь для исправленной копии")
     if project.HasActiveOperation():
         raise ValueError("В проекте открыта транзакция")
     op = project.CreateOperation()
@@ -213,11 +215,15 @@ def fix(original, copy, report):
         raise ValueError("Укажите оригинал и путь копии .rnp")
     if copy.resolve() == original.resolve() or (copy.exists() and copy.samefile(original)):
         raise ValueError("Пути оригинала и копии совпадают")
-    source = copy if copy.exists() else original
+    already_exists = copy.exists()
+    source = copy if already_exists else original
     with tempfile.TemporaryDirectory(dir=copy.parent) as tmp:
         stage = Path(tmp) / copy.name
         shutil.copyfile(source, stage)
         with opened(stage) as project:
+            if already_exists:
+                repair(project, report, allow_changes=False)
+                return
             changes = repair(project, report)
         if changes:
             with opened(stage) as project:
@@ -227,8 +233,8 @@ def fix(original, copy, report):
                           if obj.Id in targets}
                 if any(values.get(i) != "AES-256" for i, _ in changes):
                     raise ValueError("Проверка сохранённой копии не прошла")
-        if changes or not copy.exists():
-            os.replace(stage, copy)
+        # На Windows rename не перезаписывает появившийся параллельно файл.
+        os.rename(stage, copy)
         for i, before in changes:
             log.info("ID=%d %r → AES-256", i, before)
 

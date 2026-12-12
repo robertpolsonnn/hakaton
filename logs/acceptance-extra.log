@@ -1,4 +1,4 @@
-SHA-256 исходной модели=f6699bf029dc52982649f67c0d0dd0e3ef1dfde2417e89a3a045febcdf10f2c6; quest.py=20ebc8fd75d56827c9cb56f5746c53870f020792cdf31b7502c8d1e684903b22
+SHA-256 исходной модели=f6699bf029dc52982649f67c0d0dd0e3ef1dfde2417e89a3a045febcdf10f2c6; quest.py=e3c108d6a0f69bebe34133e11622d7a6ccc664d26fdfc2d76d0eb551a695c8d6
 PASS: функция missing: None, пустая строка, пробелы, смешанный регистр, AES-128
 verify: exit=1, [Errno 2] No such file or directory: 'report.json'
 audit: exit=1, Файл модели отсутствует: <tmp>\missing.rnp
@@ -40,6 +40,10 @@ ID=100019 | Стена: 200,00 мм | Encryption_Status='AES-256'
 ID=100021 | Стена: 200,00 мм | Encryption_Status='AES-256'
 Объектов=14 Top_Secret=4 уязвимых=2
 verify: exit=0, SHA-256 и схема проверены
+fix: exit=1, SHA-256 и схема проверены
+Renga 9.4.34553.0 | already-there.rnp
+Выходная модель уже существует и требует правок. Укажите новый путь для исправленной копии
+PASS: существующий выходной файл с неисправленными объектами не перезаписан
 fix: exit=0, SHA-256 и схема проверены
 Renga 9.4.34553.0 | result.rnp
 Renga 9.4.34553.0 | result.rnp
