@@ -1,59 +1,39 @@
-"""Проверка свойств безопасности в Renga. Оригинал модели не меняется."""
-import argparse
-import hashlib
-import json
-import logging
-import shutil
-import sys
-import uuid
-from contextlib import contextmanager
+"""Renga: аудит, проверка отчёта, исправление копии."""
+import argparse, sys
+import logging as log
+import hashlib, json
+import shutil, uuid
+from contextlib import contextmanager, ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
-
 import pywintypes
 from win32com.client import DispatchEx
 
-SEC, ENC = "Security_Level", "Encryption_Status"
-STRING = 2  # Тип строкового свойства Renga
+SEC, ENC, STRING = "Security_Level", "Encryption_Status", 2
 ISSUE = "Missing Encryption"
 ALERT = "[SECURITY ALERT] Отчет был скомпрометирован!"
-log = logging.getLogger("quest")
 
 def main():
     args = arguments()
     if args.command == "audit":
-        with opened(args.model) as project:
+        with opened(args.models[0]) as project:
             report = scan(project)
         publish(args.dir, report)
-    elif args.command == "verify":
-        verified(args.dir)
-    else:  # fix: сначала проверяем отчёт, только потом открываем копию
-        report = verified(args.dir)
-        fix(args.model, args.copy, report)
-
-# 1. Аудит: выбираем секретные объекты, затем выделяем среди них проблемные.
-def missing(status):
-    return status is None or status.strip().casefold() in ("", "none")
+        return
+    report = verified(args.dir)
+    if args.command == "fix":
+        fix(args.models[0], args.models[1], report)
 
 def scan(project):
-    require(project is not None, "Проект Renga не открыт")
-    ids = properties(project.PropertyManager)
-    if SEC not in ids:
-        log.info("В проекте отсутствует %s", SEC)
+    _, secret, total = inspect_model(project)
     top, vulnerable = [], []
-    total = 0
-    for total, obj in enumerate(objects(project), 1):
-        if value(obj, ids, SEC) != "Top_Secret":
-            continue
+    for key, (obj, status, _) in sorted(secret.items()):
         name = obj.Name
-        row = {"id": obj.Id, "name": name if name and name.strip() else f"Object_{obj.Id}"}
+        row = dict(id=key, name=name if name and name.strip() else f"Object_{key}")
         top.append(row)
-        status = value(obj, ids, ENC)
-        log.info("ID=%d | %s | %s=%r", obj.Id, row["name"], ENC, status)
+        log.info("ID=%d | %s | %s=%r", key, row["name"], ENC, status)
         if missing(status):
             vulnerable.append(dict(row, issue=ISSUE))
-    for rows in (top, vulnerable):
-        rows.sort(key=lambda row: row["id"])
     log.info("Объектов=%d Top_Secret=%d уязвимых=%d", total, len(top), len(vulnerable))
     return {"top_secret": top, "vulnerable_objects": vulnerable}
 
@@ -70,9 +50,7 @@ def publish(folder, report):
     folder.mkdir(exist_ok=True, parents=True)
     target = folder / "report.json"
     with TemporaryDirectory(dir=folder) as tmp:
-        staged = Path(tmp) / "report.json"
-        signature = Path(tmp) / "report.sha256"
-        backup = Path(tmp) / "previous.json"
+        staged, signature, backup = [Path(tmp) / name for name in ("report.json", "report.sha256", "old")]
         staged.write_bytes(data)
         signature.write_bytes(digest(data))
         if target.exists():
@@ -88,7 +66,6 @@ def publish(folder, report):
                     target.unlink()
             raise
 
-# 2. Проверка: важны и исходные байты, и смысл разобранного JSON.
 def verified(folder):
     data = (folder / "report.json").read_bytes()
     require(digest(data) == (folder / "report.sha256").read_bytes(), ALERT)
@@ -101,25 +78,21 @@ def verified(folder):
 def validate(report):
     fields = {"top_secret": {"id", "name"}, "vulnerable_objects": {"id", "name", "issue"}}
     require(type(report) is dict and report.keys() == fields.keys(), "Неверные разделы отчёта")
-    secret = {}
+    names = {section: {} for section in fields}
     for section, required in fields.items():
         require(type(report[section]) is list, "Ожидался массив " + section)
-        seen = set()
         for row in report[section]:
             require(type(row) is dict and row.keys() == required, "Неверные поля в " + section)
             key, name = row["id"], row["name"]
-            require(type(key) is int and key not in seen, "Недопустимый ID или дубликат")
+            require(type(key) is int and key not in names[section], "Недопустимый ID или дубликат")
             require(type(name) is str and name.strip(), "Пустое или неверное имя")
-            seen.add(key)
-            if section == "top_secret":
-                secret[key] = name
-            elif row["issue"] != ISSUE or secret.get(key) != name:
-                raise ValueError("Неверная связь с top_secret или значение issue")
+            names[section][key] = name
+            if section == "vulnerable_objects":
+                require(row["issue"] == ISSUE and names["top_secret"].get(key) == name,
+                        "Неверная связь с top_secret или значение issue")
 
-# 3. Исправление: работаем во временной папке, публикуем только проверенную копию.
 def fix(original, copy, report):
-    if not original.is_file() or copy.suffix.lower() != ".rnp":
-        raise ValueError("Укажите оригинал и путь копии .rnp")
+    require(original.is_file() and copy.suffix.lower() == ".rnp", "Укажите оригинал и копию .rnp")
     require(not same(original, copy), "Пути оригинала и копии совпадают")
     exists = copy.exists()
     with TemporaryDirectory(dir=copy.parent) as tmp:
@@ -131,41 +104,33 @@ def fix(original, copy, report):
                 return
             changes = repair(project, report)
         if changes:
-            check_saved(stage, changes)
-        stage.rename(copy)  # На Windows не заменяет внезапно появившийся файл.
-        for key, before in changes:
+            with opened(stage) as project:
+                _, saved, _ = inspect_model(project)
+                for key in changes:
+                    require(key in saved and saved[key][1] == "AES-256", f"Ошибка сохранения ID={key}")
+        stage.rename(copy)  # Windows не перезапишет уже существующий файл.
+        for key, before in changes.items():
             log.info("ID=%d %r → AES-256", key, before)
 
-def plan(project, report):
-    ids = properties(project.PropertyManager)
-    by_id = {obj.Id: obj for obj in objects(project)}
+def repair(project, report, *, allow_changes=True):
+    ids, secret, _ = inspect_model(project)
     for row in report["top_secret"]:
-        obj = by_id.get(row["id"])
-        if obj is None or value(obj, ids, SEC) != "Top_Secret":
-            raise ValueError(f"ID={row['id']} отсутствует или потерял Top_Secret")
-    fields = [g for g, kind in ids.get(ENC, {}).items() if kind == STRING]
+        require(row["id"] in secret, f"ID={row['id']} отсутствует или потерял Top_Secret")
     new_guid = None if ENC in ids else "{" + str(uuid.uuid4()) + "}"
     changes = []
     for row in report["vulnerable_objects"]:
-        obj = by_id[row["id"]]
-        before = value(obj, ids, ENC)
-        if not missing(before):
-            log.info("ID=%d %r → %r (пропуск)", obj.Id, before, before)
+        key = row["id"]
+        obj, status, fields = secret[key]
+        if not missing(status):
+            log.info("ID=%d %r (пропуск)", key, status)
             continue
-        if not new_guid and not fields:
-            raise ValueError(f"Неверный тип: {ENC}")
-        guid = new_guid or resolve(obj, fields, writing=True)
-        changes.append((obj, guid, before))
-    return changes, new_guid
-
-def repair(project, report, *, allow_changes=True):
-    require(project is not None, "Проект Renga не открыт")
-    changes, new_guid = plan(project, report)
+        require(new_guid or fields, f"Неверный тип: {ENC}")
+        require(len(fields) <= 1, f"Несколько одноимённых свойств у ID={key}")
+        changes.append((obj, new_guid or fields[0], status))
     if not changes:
         log.info("Изменений=0")
-        return []
-    if not allow_changes:
-        raise ValueError("Выходная модель уже существует и требует правок. Укажите новый путь для исправленной копии")
+        return {}
+    require(allow_changes, "Выходная модель уже существует и требует правок. Укажите новый путь")
     require(not project.HasActiveOperation(), "В проекте открыта транзакция")
     manager = project.PropertyManager
     op = project.CreateOperation()
@@ -173,14 +138,14 @@ def repair(project, report, *, allow_changes=True):
     try:
         if new_guid:
             manager.RegisterPropertyS(new_guid, ENC, STRING)
-        for obj, guid, before in changes:
+        for obj, guid, status in changes:
             write_status(manager, obj, guid)
         op.Apply()
     except Exception:
-        op.Rollback()
+        cleanup(op.Rollback, "откат")
         raise
     require(project.Save() == 0, "Renga отклонила сохранение")
-    return [(obj.Id, before) for obj, guid, before in changes]
+    return {obj.Id: status for obj, guid, status in changes}
 
 def write_status(manager, obj, guid):
     if not manager.IsPropertyAssignedToTypeS(guid, obj.ObjectTypeS):
@@ -189,19 +154,21 @@ def write_status(manager, obj, guid):
     prop.SetStringValue("AES-256")
     require(prop.HasValue() and prop.GetStringValue() == "AES-256", f"Ошибка записи ID={obj.Id}")
 
-def check_saved(path, changes):
-    with opened(path) as project:
-        ids = properties(project.PropertyManager)
-        saved = {obj.Id: obj for obj in objects(project)}
-        for key, before in changes:
-            if key not in saved or value(saved[key], ids, ENC) != "AES-256":
-                raise ValueError(f"Проверка сохранённой копии не прошла: ID={key}")
+def inspect_model(project):
+    require(project is not None, "Проект Renga не открыт")
+    ids = properties(project.PropertyManager)
+    if SEC not in ids:
+        log.info("В проекте отсутствует %s", SEC)
+    secret, total = {}, 0
+    for total, obj in enumerate(objects(project), 1):
+        if value(obj, ids, SEC) == "Top_Secret":
+            status, fields = read_field(obj, ids, ENC)
+            secret[obj.Id] = (obj, status, fields)
+    return ids, secret, total
 
-# Доступ к Renga. У объекта могут быть разные GUID с одним именем.
 def objects(project):
-    collection = project.Model.GetObjects()
-    for i in range(collection.Count):
-        yield collection.GetByIndex(i)
+    items = project.Model.GetObjects()
+    return (items.GetByIndex(i) for i in range(items.Count))
 
 def properties(manager):
     ids = {}
@@ -212,50 +179,50 @@ def properties(manager):
             ids.setdefault(name, {})[guid] = manager.GetPropertyTypeS(guid)
     return ids
 
-def resolve(obj, candidates, writing=False):
+def missing(status):
+    return status is None or status.strip().casefold() in ("", "none")
+
+def read_field(obj, ids, name):
+    """Совпадающие значения можно прочитать, но для записи нужен один GUID."""
     props = obj.GetProperties()
-    assigned = [g for g in candidates if props.ContainsS(g)]
-    choices = [g for g in assigned if props.GetS(g).HasValue()]
-    if writing and not choices:
-        choices = assigned or candidates
-    require(len(choices) <= 1, f"Несколько одноимённых свойств у ID={obj.Id}")
-    return choices[0] if choices else None
+    fields = ids.get(name, {})
+    assigned = [g for g in fields if props.ContainsS(g)]
+    filled = [g for g in assigned if props.GetS(g).HasValue()]
+    require(all(fields[g] == STRING for g in filled), f"Неверный тип: {name}")
+    values = {props.GetS(g).GetStringValue() for g in filled}
+    strings = [g for g in fields if fields[g] == STRING]
+    candidates = filled or [g for g in assigned if fields[g] == STRING] or strings
+    if len(values) > 1:
+        require(name == ENC and all(map(missing, values)), f"Противоречивые значения {name} у ID={obj.Id}")
+        return None, candidates
+    return next(iter(values), None), candidates
 
 def value(obj, ids, name):
-    fields = ids.get(name, {})
-    guid = resolve(obj, list(fields))
-    if guid is None:
-        return None
-    require(fields[guid] == STRING, f"Неверный тип: {name}")
-    return obj.GetProperties().GetS(guid).GetStringValue()
+    return read_field(obj, ids, name)[0]
+
+def cleanup(action, name):
+    failed = sys.exc_info()[0] is not None
+    try:
+        action()
+    except Exception as error:
+        if not failed:
+            raise
+        log.warning("Renga не подтвердила %s: %s", name, error)
 
 @contextmanager
 def opened(path):
     require(path.is_file(), f"Файл модели отсутствует: {path}")
     app = DispatchEx("Renga.Application.1")
     require(not app.HasProject(), "Экземпляр Renga занят другим проектом")
-    try:
+    with ExitStack() as finish:
+        finish.callback(cleanup, app.Quit, "выход")
+        finish.callback(cleanup, lambda: app.HasProject() and app.CloseProject(True), "закрытие")
         require(app.OpenProject(str(path.resolve())) == 0, "Не удалось открыть модель")
         project = app.Project
         require(project is not None, "Проект Renga не открыт")
         require(Path(project.FilePath).samefile(path), "Renga открыла другую модель")
         log.info("Renga %s | %s", app.VersionS, path.name)
         yield project
-    finally:
-        failed = sys.exc_info()[0] is not None
-        try:
-            close_owned(app)
-        except Exception as error:
-            if not failed:
-                raise
-            log.warning("Ошибка закрытия Renga: %s", error)
-
-def close_owned(app):
-    try:
-        if app.HasProject():
-            app.CloseProject(True)
-    finally:
-        app.Quit()
 
 def require(condition, message):
     if not condition:
@@ -268,21 +235,18 @@ def arguments():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dir", type=Path, default=Path("."))
     parser.add_argument("--log", type=Path)
-    parser.set_defaults(model=None, copy=None)
-    sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("audit").add_argument("model", type=Path)
-    sub.add_parser("verify")
-    fix_cmd = sub.add_parser("fix")
-    fix_cmd.add_argument("model", type=Path)
-    fix_cmd.add_argument("copy", type=Path)
+    counts = {"verify": 0, "audit": 1, "fix": 2}
+    parser.add_argument("command", choices=counts)
+    parser.add_argument("models", nargs="*", type=Path)
     args = parser.parse_args()
-    handlers = [logging.StreamHandler(sys.stdout)]
+    require(len(args.models) == counts[args.command], "Формат: audit МОДЕЛЬ | verify | fix МОДЕЛЬ КОПИЯ")
+    handlers = [log.StreamHandler(sys.stdout)]
     if args.log:
-        for path in [args.model, args.copy, args.dir / "report.json", args.dir / "report.sha256"]:
-            if path and same(args.log, path):
-                raise ValueError(f"Файл журнала совпадает с моделью или отчётом: {path}")
-        handlers.append(logging.FileHandler(args.log, encoding="utf-8"))
-    logging.basicConfig(level=logging.INFO, format="%(message)s", handlers=handlers)
+        for path in args.models + [args.dir / "report.json", args.dir / "report.sha256"]:
+            require(not same(args.log, path), f"Файл журнала совпадает с моделью или отчётом: {path}")
+        args.log.parent.mkdir(exist_ok=True, parents=True)
+        handlers.append(log.FileHandler(args.log, encoding="utf-8"))
+    log.basicConfig(level=log.INFO, format="%(message)s", handlers=handlers)
     return args
 
 if __name__ == "__main__":

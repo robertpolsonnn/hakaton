@@ -4,3 +4,7 @@ PASS: report digest blocked: replace
 PASS: report digest blocked: new
 PASS: report digest blocked: racing
 PASS: exact-hash refusal before any COM launch
+PASS: CLI creates log folder, prevents model/log collision
+PASS: unassigned String remains available if assigned wrong type is empty
+PASS: same statuses/read consensus; no write on two eligible IDs; mixed values refused
+PASS: simultaneous write and rollback failures: initial error preserved, warning logged, Save not called

@@ -9,7 +9,15 @@ from quest import ENC, SEC, canonical, objects, opened, properties, value
 
 
 def load_baseline(path):
-    data = json.loads(path.read_bytes())
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f"Повторяющийся ключ в эталоне: {key!r}")
+            result[key] = value
+        return result
+
+    data = json.loads(path.read_bytes(), object_pairs_hook=unique)
     if not isinstance(data, dict):
         raise ValueError("Эталон должен быть JSON-объектом с ID")
     for key, row in data.items():
