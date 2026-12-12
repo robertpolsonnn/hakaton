@@ -1,0 +1,6 @@
+PASS: Quit on 8 cleanup error paths, primary errors preserved; busy instance left untouched
+PASS: report digest blocked: staging
+PASS: report digest blocked: replace
+PASS: report digest blocked: new
+PASS: report digest blocked: racing
+PASS: exact-hash refusal before any COM launch

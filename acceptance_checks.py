@@ -103,15 +103,15 @@ def closed_project_case():
 def rollback_case(folder, source, copy):
     report = q.verified(folder)
     first, second = [row["id"] for row in report["vulnerable_objects"]]
-    real_repair, real_resolve = q.repair, q.resolve
+    real_repair, real_write = q.repair, q.write_status
     observed = []
 
     def monitored_repair(project, incoming):
         baseline = snapshot(project)
         check(q.scan(project) == incoming, "Модель не соответствует исходному отчёту")
 
-        def stop_before_second(obj, candidates, writing=False):
-            if writing and obj.Id == second:
+        def stop_before_second(manager, obj, guid):
+            if obj.Id == second:
                 during = snapshot(project)
                 check(project.HasActiveOperation(), "Нет активной транзакции")
                 check(during[first][1] == "AES-256" and during[second] == baseline[second],
@@ -119,10 +119,10 @@ def rollback_case(folder, source, copy):
                 LOG.info("Renga до сбоя: ID=%d %r → %r, ID=%d ещё %r; транзакция активна",
                          first, baseline[first][1], during[first][1], second, during[second][1])
                 raise InjectedError("Тест: сбой перед записью второго объекта")
-            return real_resolve(obj, candidates, writing=writing)
+            return real_write(manager, obj, guid)
 
         try:
-            with patch.object(q, "resolve", stop_before_second):
+            with patch.object(q, "write_status", stop_before_second):
                 return real_repair(project, incoming)
         except InjectedError:
             check(not project.HasActiveOperation(), "Транзакция осталась открыта")
@@ -159,6 +159,12 @@ def positive_cycle(folder, source, copy):
     check(initial == q.verified(ROOT), "Стартовый аудит расходится с зачётным")
     check(len(initial["top_secret"]) == 4 and len(initial["vulnerable_objects"]) == 2,
           "Нет ожидаемых 4/2 на стартовой модели")
+    with q.opened(source) as project:
+        baseline = snapshot(project)
+    expected = baseline.copy()
+    for row in initial["vulnerable_objects"]:
+        key = row["id"]
+        expected[key] = (baseline[key][0], "AES-256")
     existing = folder / "already-there.rnp"
     shutil.copyfile(source, existing)
     existing_hash = sha(existing)
@@ -168,6 +174,10 @@ def positive_cycle(folder, source, copy):
     LOG.info("PASS: существующий выходной файл с неисправленными объектами не перезаписан")
     cli(before, "fix", source, copy, exit_code=0)
     fixed_hash = sha(copy)
+    with q.opened(copy) as project:
+        actual = snapshot(project)
+    check(actual == expected, "Объекты или их значения после изменения не совпали с ожидаемыми")
+    LOG.info("PASS: сверены ID и оба поля всех %d объектов; изменены только цели из отчёта", len(actual))
     cli(before, "fix", source, copy, exit_code=0, contains="Изменений=0")
     check(sha(copy) == fixed_hash, "Повторный запуск изменил файл")
     cli(after, "audit", copy, exit_code=0)
