@@ -1,4 +1,4 @@
-SHA-256 исходной модели=f6699bf029dc52982649f67c0d0dd0e3ef1dfde2417e89a3a045febcdf10f2c6; quest.py=e3c108d6a0f69bebe34133e11622d7a6ccc664d26fdfc2d76d0eb551a695c8d6
+SHA-256 исходной модели=f6699bf029dc52982649f67c0d0dd0e3ef1dfde2417e89a3a045febcdf10f2c6; quest.py=e33727e98376fe01d69d60ee375b40b7304433385abe08375819666411e25840
 PASS: функция missing: None, пустая строка, пробелы, смешанный регистр, AES-128
 verify: exit=1, [Errno 2] No such file or directory: 'report.json'
 audit: exit=1, Файл модели отсутствует: <tmp>\missing.rnp

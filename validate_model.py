@@ -8,6 +8,18 @@ import pywintypes
 from quest import ENC, SEC, canonical, objects, opened, properties, value
 
 
+def load_baseline(path):
+    data = json.loads(path.read_bytes())
+    if not isinstance(data, dict):
+        raise ValueError("Эталон должен быть JSON-объектом с ID")
+    for key, row in data.items():
+        if (not key.isascii() or not key.isdecimal() or str(int(key)) != key
+                or not isinstance(row, dict) or set(row) != {SEC, ENC}
+                or any(val is not None and not isinstance(val, str) for val in row.values())):
+            raise ValueError(f"Некорректная запись эталона: ID={key!r}")
+    return data
+
+
 def snapshot(model):
     with opened(model) as project:
         ids = properties(project.PropertyManager)
@@ -21,13 +33,13 @@ def main():
     parser.add_argument("model", type=Path)
     parser.add_argument("baseline", type=Path)
     args = parser.parse_args()
+    expected = load_baseline(args.baseline) if args.mode == "compare" else None
     current = snapshot(args.model)
     if args.mode == "capture":
         with args.baseline.open("xb") as out:
             out.write(canonical(current))
         print(f"Объектов в эталоне: {len(current)}")
         return 0
-    expected = json.loads(args.baseline.read_bytes())
     changed = False
     for key in sorted(current.keys() | expected.keys(), key=int):
         if current.get(key) != expected.get(key):
