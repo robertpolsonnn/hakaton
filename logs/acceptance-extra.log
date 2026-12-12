@@ -1,0 +1,61 @@
+SHA-256 исходной модели=f6699bf029dc52982649f67c0d0dd0e3ef1dfde2417e89a3a045febcdf10f2c6; quest.py=20ebc8fd75d56827c9cb56f5746c53870f020792cdf31b7502c8d1e684903b22
+PASS: функция missing: None, пустая строка, пробелы, смешанный регистр, AES-128
+verify: exit=1, [Errno 2] No such file or directory: 'report.json'
+audit: exit=1, Файл модели отсутствует: <tmp>\missing.rnp
+verify: exit=1, [Errno 2] No such file or directory: 'report.sha256'
+Тест: подмена значения
+verify: exit=1, [SECURITY ALERT] Отчет был скомпрометирован!
+fix: exit=1, [SECURITY ALERT] Отчет был скомпрометирован!
+Тест: один пробел
+verify: exit=1, [SECURITY ALERT] Отчет был скомпрометирован!
+fix: exit=1, [SECURITY ALERT] Отчет был скомпрометирован!
+Тест: битый JSON + верный SHA
+verify: exit=1, Expecting property name enclosed in double quotes: line 1 column 2 (char 1)
+fix: exit=1, Expecting property name enclosed in double quotes: line 1 column 2 (char 1)
+Тест: схема + верный SHA
+verify: exit=1, Неверные разделы отчёта
+fix: exit=1, Неверные разделы отчёта
+Тест: лишний пробел + верный SHA
+verify: exit=1, JSON не канонический
+fix: exit=1, JSON не канонический
+verify: exit=0, SHA-256 и схема проверены
+PASS: отказы не изменили исходник и не создали результат
+Renga 9.4.34553.0 | result.rnp
+ID=100016 | Стена: 200,00 мм | Encryption_Status='None'
+ID=100017 | Стена: 200,00 мм | Encryption_Status='None'
+ID=100019 | Стена: 200,00 мм | Encryption_Status='AES-256'
+ID=100021 | Стена: 200,00 мм | Encryption_Status='AES-256'
+Объектов=14 Top_Secret=4 уязвимых=2
+Renga до сбоя: ID=100016 'None' → 'AES-256', ID=100017 ещё 'None'; транзакция активна
+Renga в той же сессии: ID=100016 снова 'None'; совпали оба поля 14 объектов
+Тест: сбой перед записью второго объекта
+PASS: реальный Rollback; частичный результат не опубликован
+PASS: Renga 9.4.34553.0 без проекта, scan: Проект Renga не открыт
+PASS: Renga 9.4.34553.0 без проекта, repair: Проект Renga не открыт
+Полный цикл на отдельной копии модели
+audit: exit=0, Renga 9.4.34553.0 | initial.rnp
+ID=100016 | Стена: 200,00 мм | Encryption_Status='None'
+ID=100017 | Стена: 200,00 мм | Encryption_Status='None'
+ID=100019 | Стена: 200,00 мм | Encryption_Status='AES-256'
+ID=100021 | Стена: 200,00 мм | Encryption_Status='AES-256'
+Объектов=14 Top_Secret=4 уязвимых=2
+verify: exit=0, SHA-256 и схема проверены
+fix: exit=0, SHA-256 и схема проверены
+Renga 9.4.34553.0 | result.rnp
+Renga 9.4.34553.0 | result.rnp
+ID=100016 'None' → AES-256
+ID=100017 'None' → AES-256
+fix: exit=0, SHA-256 и схема проверены
+Renga 9.4.34553.0 | result.rnp
+ID=100016 'AES-256' → 'AES-256' (пропуск)
+ID=100017 'AES-256' → 'AES-256' (пропуск)
+Изменений=0
+audit: exit=0, Renga 9.4.34553.0 | result.rnp
+ID=100016 | Стена: 200,00 мм | Encryption_Status='AES-256'
+ID=100017 | Стена: 200,00 мм | Encryption_Status='AES-256'
+ID=100019 | Стена: 200,00 мм | Encryption_Status='AES-256'
+ID=100021 | Стена: 200,00 мм | Encryption_Status='AES-256'
+Объектов=14 Top_Secret=4 уязвимых=0
+verify: exit=0, SHA-256 и схема проверены
+PASS: 4/2 → 4/0, повтор без записи, исходный файл не изменён
+PASS: хеши исходной модели и отчётной пары совпадают с исходными

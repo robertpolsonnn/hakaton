@@ -139,6 +139,8 @@ def objects(project):
 
 
 def scan(project):
+    if project is None:
+        raise ValueError("Проект Renga не открыт")
     ids = properties(project.PropertyManager)
     top, vulnerable = [], []
     total = 0
@@ -161,6 +163,8 @@ def scan(project):
 
 
 def repair(project, report):
+    if project is None:
+        raise ValueError("Проект Renga не открыт")
     manager = project.PropertyManager
     ids = properties(manager)
     by_id = {obj.Id: obj for obj in objects(project)}
@@ -243,6 +247,15 @@ def main():
     try:
         handlers = [logging.StreamHandler(sys.stdout)]
         if args.log:
+            protected = [args.dir / "report.json", args.dir / "report.sha256"]
+            if args.command == "audit":
+                protected.append(args.model)
+            elif args.command == "fix":
+                protected.extend([args.original, args.copy])
+            for path in protected:
+                if (args.log.resolve() == path.resolve() or
+                        (args.log.exists() and path.exists() and args.log.samefile(path))):
+                    raise ValueError(f"Файл журнала совпадает с моделью или отчётом: {path}")
             handlers.append(logging.FileHandler(args.log, encoding="utf-8"))
         logging.basicConfig(level=logging.INFO, format="%(message)s", handlers=handlers)
         if args.command == "audit":
