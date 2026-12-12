@@ -116,6 +116,11 @@ def repair(project, report, *, allow_changes=True):
     ids, secret, _ = inspect_model(project)
     for row in report["top_secret"]:
         require(row["id"] in secret, f"ID={row['id']} отсутствует или потерял Top_Secret")
+    target_ids = {row["id"] for row in report["vulnerable_objects"]}
+    added = secret.keys() - {row["id"] for row in report["top_secret"]}
+    require(not added, f"Отчёт устарел: новые Top_Secret {sorted(added)}. Повторите аудит")
+    missed = {key for key, (_, status, _) in secret.items() if missing(status)} - target_ids
+    require(not missed, f"Отчёт устарел: новые уязвимые ID {sorted(missed)}. Повторите аудит")
     new_guid = None if ENC in ids else "{" + str(uuid.uuid4()) + "}"
     changes = []
     for row in report["vulnerable_objects"]:
